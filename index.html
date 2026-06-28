@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Why I Love You 💗</title>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #1a0510;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+/* Background photo — place kayden.jpg in the same folder */
+#bg {
+  position: fixed;
+  inset: 0;
+  background-image: url('kayden.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: brightness(0.42) saturate(0.75);
+  z-index: 0;
+}
+
+/* Canvas sits over the background and receives all taps/clicks */
+#canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  touch-action: none; /* prevents browser scroll on touch */
+}
+
+/* Title bar */
+#title {
+  position: fixed;
+  top: 14px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  z-index: 2;
+  color: #ffb6c1;
+  font-size: clamp(1.1rem, 4vw, 2rem);
+  text-shadow:
+    0 0 24px rgba(255, 105, 130, 0.9),
+    0 2px 6px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.06em;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Hint text at the bottom */
+#hint {
+  position: fixed;
+  bottom: 18px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  z-index: 2;
+  color: rgba(255, 192, 203, 0.65);
+  font-size: clamp(0.7rem, 2.2vw, 0.95rem);
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 0.5s;
+}
+
+/* ── Win overlay ─────────────────────────────────────────── */
+#win-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.9s ease;
+}
+
+#win-screen.visible {
+  opacity: 1;
+  pointer-events: all;
+}
+
+#win-text {
+  font-size: clamp(1.6rem, 5.5vw, 3.2rem);
+  color: #ffb6c1;
+  text-align: center;
+  padding: 0 24px;
+  line-height: 1.35;
+  text-shadow:
+    0 0 30px rgba(255, 105, 180, 0.95),
+    0 0 70px rgba(255, 20, 147, 0.5),
+    0 3px 8px rgba(0, 0, 0, 0.8);
+  animation: winPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes winPulse {
+  0%, 100% { transform: scale(1); }
+  50%       { transform: scale(1.04); }
+}
+
+#play-again {
+  margin-top: 32px;
+  padding: 14px 40px;
+  font-size: clamp(0.95rem, 3vw, 1.25rem);
+  font-family: Georgia, serif;
+  background: linear-gradient(135deg, #ff69b4, #e0195a);
+  color: white;
+  border: none;
+  border-radius: 50px;
+  cursor: pointer;
+  box-shadow: 0 4px 24px rgba(255, 20, 147, 0.55);
+  transition: transform 0.2s, box-shadow 0.2s;
+  letter-spacing: 0.03em;
+}
+
+#play-again:hover  { transform: scale(1.06); box-shadow: 0 6px 32px rgba(255, 20, 147, 0.75); }
+#play-again:active { transform: scale(0.96); }
+
+/* ── Floating hearts / confetti ─────────────────────────── */
+.floater {
+  position: fixed;
+  z-index: 9;
+  pointer-events: none;
+  animation: floatUp linear forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes floatUp {
+  0%   { transform: translateY(0)      scale(0.6) rotate(0deg);   opacity: 1;   }
+  80%  { opacity: 1; }
+  100% { transform: translateY(-95vh)  scale(1.3) rotate(25deg);  opacity: 0;   }
+}
+</style>
+</head>
+<body>
+
+<div id="bg"></div>
+<h1 id="title">Why I Love You 💗</h1>
+<canvas id="canvas"></canvas>
+<p id="hint">Tap the dots in order — start with dot&nbsp;1&nbsp;✨</p>
+
+<div id="win-screen">
+  <div id="win-text">Brandon loves you so much 💕</div>
+  <button id="play-again">Play Again 💗</button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  CONFIGURATION — tweak freely!
+// ═══════════════════════════════════════════════════════════════
+
+// Dot positions as percentages [x%, y%] of the viewport.
+// These 10 points trace a heart shape when connected in order.
+// To reposition, change the numbers (0–100 for each axis).
+const DOT_CONFIG = [
+  { x: 50, y: 34 },   // 1  — top-center dip of heart
+  { x: 63, y: 26 },   // 2  — upper right
+  { x: 76, y: 21 },   // 3  — right peak
+  { x: 82, y: 35 },   // 4  — right side
+  { x: 74, y: 54 },   // 5  — lower right
+  { x: 50, y: 72 },   // 6  — bottom tip
+  { x: 26, y: 54 },   // 7  — lower left
+  { x: 18, y: 35 },   // 8  — left side
+  { x: 24, y: 21 },   // 9  — left peak
+  { x: 37, y: 26 },   // 10 — upper left
+];
+
+// Message shown when all dots are connected
+const WIN_MESSAGE = "Brandon loves you\nso much 💕";
+
+// Dot sizing (pixels)
+const DOT_RADIUS   = 20;   // visual size of each dot
+const HIT_RADIUS   = 42;   // tap/click detection radius (bigger = more forgiving)
+
+// Colors — feel free to adjust
+const COLOR_LINE      = 'rgba(255, 182, 193, 0.88)';
+const COLOR_DOT       = '#ff69b4';
+const COLOR_DOT_NEXT  = '#ff1493';   // highlights the next dot to tap
+const COLOR_DOT_DONE  = '#a0134e';   // dots already connected
+// ═══════════════════════════════════════════════════════════════
+
+const canvas    = document.getElementById('canvas');
+const ctx       = canvas.getContext('2d');
+const winScreen = document.getElementById('win-screen');
+const hintEl    = document.getElementById('hint');
+
+let dots      = [];
+let nextDot   = 0;       // index of the dot the player must tap next
+let lines     = [];      // [{from, to}] pairs that have been drawn
+let won       = false;
+let glowPhase = 0;       // used for the pulsing glow on the next dot
+let rafId     = null;
+
+// ── Build dot pixel positions from percentages ───────────────
+function buildDots() {
+  dots = DOT_CONFIG.map((cfg, i) => ({
+    x: (cfg.x / 100) * canvas.width,
+    y: (cfg.y / 100) * canvas.height,
+    n: i + 1,
+  }));
+}
+
+// ── Resize canvas to fill the window ─────────────────────────
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+  buildDots();
+}
+
+// ── Main draw loop ────────────────────────────────────────────
+function draw(ts) {
+  rafId = requestAnimationFrame(draw);
+  glowPhase = ts / 800;  // drives the pulsing glow on the next dot
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Completed lines
+  ctx.save();
+  ctx.lineCap     = 'round';
+  ctx.lineWidth   = 3.5;
+  ctx.strokeStyle = COLOR_LINE;
+  ctx.shadowColor = 'rgba(255, 105, 180, 0.65)';
+  ctx.shadowBlur  = 14;
+  for (const { from, to } of lines) {
+    ctx.beginPath();
+    ctx.moveTo(dots[from].x, dots[from].y);
+    ctx.lineTo(dots[to  ].x, dots[to  ].y);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Dots
+  dots.forEach((dot, i) => {
+    const isDone = i < nextDot;
+    const isNext = i === nextDot && !won;
+
+    // Pulsing glow ring on the next dot to tap
+    if (isNext) {
+      const glow = 9 + 6 * Math.abs(Math.sin(glowPhase));
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, DOT_RADIUS + glow, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 20, 147, ${0.18 + 0.12 * Math.abs(Math.sin(glowPhase))})`;
+      ctx.fill();
+    }
+
+    // Dot body
+    ctx.beginPath();
+    ctx.arc(dot.x, dot.y, DOT_RADIUS, 0, Math.PI * 2);
+    ctx.fillStyle = isDone ? COLOR_DOT_DONE : isNext ? COLOR_DOT_NEXT : COLOR_DOT;
+    ctx.fill();
+
+    // White border
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.lineWidth   = 2;
+    ctx.stroke();
+
+    // Number
+    ctx.fillStyle    = 'white';
+    ctx.font         = `bold ${Math.round(DOT_RADIUS * 0.88)}px Georgia, serif`;
+    ctx.textAlign    = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(dot.n, dot.x, dot.y);
+  });
+}
+
+// ── Input handling ────────────────────────────────────────────
+function handleTap(px, py) {
+  if (won) return;
+
+  // Find which dot was tapped (within HIT_RADIUS)
+  let tapped = -1;
+  for (let i = 0; i < dots.length; i++) {
+    const dx = dots[i].x - px;
+    const dy = dots[i].y - py;
+    if (dx * dx + dy * dy <= HIT_RADIUS * HIT_RADIUS) { tapped = i; break; }
+  }
+
+  if (tapped === -1)        return;  // tapped empty space — ignore
+  if (tapped !== nextDot)   return;  // wrong dot — gently ignore, no punishment
+
+  // Correct dot!
+  if (nextDot > 0) lines.push({ from: nextDot - 1, to: nextDot });
+  nextDot++;
+
+  // Update hint
+  if (nextDot < dots.length) {
+    hintEl.textContent = `Great! Now tap dot ${nextDot + 1} ✨`;
+  }
+
+  // All dots connected — close the heart and celebrate
+  if (nextDot === dots.length) {
+    lines.push({ from: dots.length - 1, to: 0 }); // closing line completes the heart
+    hintEl.style.opacity = '0';
+    setTimeout(triggerWin, 600);
+  }
+}
+
+canvas.addEventListener('click', e => handleTap(e.clientX, e.clientY));
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  handleTap(t.clientX, t.clientY);
+}, { passive: false });
+
+// ── Win celebration ───────────────────────────────────────────
+function triggerWin() {
+  won = true;
+  winScreen.classList.add('visible');
+  spawnFloaters(50);
+}
+
+const FLOATERS = ['💕','💗','💖','💓','💝','🌸','✨','💞','🌷','⭐'];
+
+function spawnFloaters(total) {
+  let spawned = 0;
+  const interval = setInterval(() => {
+    if (spawned++ >= total) { clearInterval(interval); return; }
+
+    const el      = document.createElement('span');
+    el.className  = 'floater';
+    el.textContent = FLOATERS[Math.floor(Math.random() * FLOATERS.length)];
+
+    const size    = 1.1 + Math.random() * 1.6;
+    const dur     = 2.4 + Math.random() * 2.2;
+    const delay   = Math.random() * 2.5;
+    el.style.cssText = `
+      left: ${5 + Math.random() * 90}vw;
+      bottom: -2.5rem;
+      font-size: ${size}rem;
+      animation-duration: ${dur}s;
+      animation-delay: ${delay}s;
+    `;
+    document.body.appendChild(el);
+    el.addEventListener('animationend', () => el.remove());
+  }, 100);
+}
+
+// ── Reset ─────────────────────────────────────────────────────
+function resetGame() {
+  won     = false;
+  nextDot = 0;
+  lines   = [];
+  winScreen.classList.remove('visible');
+  hintEl.style.opacity = '1';
+  hintEl.textContent   = 'Tap the dots in order — start with dot 1 ✨';
+  document.querySelectorAll('.floater').forEach(el => el.remove());
+}
+
+document.getElementById('play-again').addEventListener('click', resetGame);
+
+// ── Init ──────────────────────────────────────────────────────
+window.addEventListener('resize', () => { resize(); });
+resize();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
